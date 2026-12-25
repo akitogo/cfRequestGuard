@@ -4,7 +4,8 @@
 
 - New `when` key `form`: a regex on every submitted form field (urlencoded and multipart, lists and nested fields). Fields are matched as `name=value` in a light URL encoding, so patterns written for `query` work unchanged. The log detail names the field (`field=password`), never the value; a name that does not look like one is logged as `field=?`. The form is read on first use, after the ban check and the rules above, and capped at 8,000 characters per value and 64,000 per request. JSON bodies are not covered. New `models/FormFields.cfc`.
 - Example config: new rule `exploit-probe-form` (shadow, `strike: false`), the SQL patterns of `exploit-probe` for form fields, plus statements appended after a semicolon. README section "Injection through forms".
-- Specs: 12 in the new `FormSpec`, including real posts through the engine's form parser.
+- Example config: the SQL patterns recognise disguised separators and quotes: URL-encoded comments (`%2F**%2F`), MySQL version comments (`/*!50000AND*/`), `%0b %0c %0d %a0`, and quotes encoded up to four times. Before, `id=1%2F**%2FUNION%2F**%2FSELECT%2F**%2F1` passed.
+- Specs: 12 in the new `FormSpec`, including real posts through the engine's form parser; one more in `ExploitProbeSpec`.
 
 ## 0.3.0 (2026-12-25)
 

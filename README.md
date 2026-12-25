@@ -306,6 +306,13 @@ regex engine, and an exception inside a guard usually means the request passes.
 The atomic group `(?>...)` around the comment token and the possessive
 quantifiers (`{1,8}+`) are there for that reason. `ExploitProbeSpec` covers it.
 
+Where a blank may stand, the patterns also accept its common disguises: an SQL
+comment, raw or URL-encoded (`%2F**%2F`), a MySQL version comment
+(`/*!50000AND*/`) and the less usual whitespace. Quotes are recognised up to four
+layers of encoding (`%25252527`). If you write your own pattern, use the same
+separator group: scanners try the disguised forms as soon as the plain one is
+refused, and some start with them.
+
 `exploit-probe` looks at path, query and headers. An injection sent through a
 form needs the rule below. Both keep scanners out and get them noticed early;
 neither replaces parameterised queries, and this is not a WAF.
@@ -429,7 +436,7 @@ entries. Add a new signature there before you add the rule.
 
 ## Status
 
-0.3.0 plus the unreleased `form` matcher. 94 specs green on Lucee 6.2.7 and BoxLang 1.18 (with `bx-compat-cfml`).
+0.3.0 plus the unreleased `form` matcher. 95 specs green on Lucee 6.2.7 and BoxLang 1.18 (with `bx-compat-cfml`).
 Adobe ColdFusion is untested. In production on a two-node Lucee site behind
 HAProxy since October 2026. The 0.x line may still change the config format
 between minor versions.
