@@ -27,6 +27,7 @@ component {
 		variables.strikes   = new models.Strikes( variables.config.strikes, variables.store );
 		variables.sinks     = createSinks( variables.config.sinks );
 		variables.sinkFail  = {};
+		variables.formFields = new models.FormFields();
 		variables.rules     = new models.Rules( variables.config.rules, this );
 		var names = [];
 		for ( var s in variables.sinks ) arrayAppend( names, sinkName( s ) );
@@ -68,6 +69,34 @@ component {
 		// the challenge page's detector report is the one request whose body matters
 		if ( variables.challenge.isReportRequest( snap ) ) snap.body = requestBody();
 		return snap;
+	}
+
+	/**
+	 * The submitted form fields for the `form` matcher, read on first use: a request
+	 * that an earlier rule or a ban already stopped never has its body parsed.
+	 * The values stay in the snapshot, no decision and no built-in sink carries them.
+	 * A snapshot built by hand may bring its own `form` struct.
+	 */
+	array function getFormFields( required struct snap ){
+		if ( !structKeyExists( arguments.snap, "formFields" ) ) {
+			arguments.snap.formFields = variables.formFields.collect( structKeyExists( arguments.snap, "form" ) ? arguments.snap.form : submittedForm( arguments.snap ) );
+		}
+		return arguments.snap.formFields;
+	}
+
+	string function safeFieldName( required string name ){
+		return variables.formFields.safeName( arguments.name );
+	}
+
+	private struct function submittedForm( required struct snap ){
+		if ( listFindNoCase( "GET,HEAD,OPTIONS", arguments.snap.method ) ) return {};
+		var type = arguments.snap.headers[ "content-type" ] ?: "";
+		if ( !reFindNoCase( "^\s*(application/x-www-form-urlencoded|multipart/form-data)", type ) ) return {};
+		try {
+			return form;
+		} catch ( any e ) {
+			return {};   // a body the engine cannot parse: the application will say so
+		}
 	}
 
 	private string function requestBody(){

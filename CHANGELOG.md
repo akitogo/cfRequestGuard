@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New `when` key `form`: a regex on every submitted form field (urlencoded and multipart, lists and nested fields). Fields are matched as `name=value` in a light URL encoding, so patterns written for `query` work unchanged. The log detail names the field (`field=password`), never the value; a name that does not look like one is logged as `field=?`. The form is read on first use, after the ban check and the rules above, and capped at 8,000 characters per value and 64,000 per request. JSON bodies are not covered. New `models/FormFields.cfc`.
+- Example config: new rule `exploit-probe-form` (shadow, `strike: false`), the SQL patterns of `exploit-probe` for form fields, plus statements appended after a semicolon. README section "Injection through forms".
+- Specs: 12 in the new `FormSpec`, including real posts through the engine's form parser.
+
 ## 0.3.0 (2026-12-25)
 
 - Challenge page: `challenge.botd: "report"` inlines [BotD](https://github.com/fingerprintjs/BotD) 2.0.0 (MIT, vendored under `vendor/botd`, built with its usage ping disabled) and posts the verdict to `challenge.botdPath` (`/__requestguard/botd`) before the cookie flow runs. The guard answers 204 ahead of any routing and hands the sinks a `BOTD-<kind>` decision (clean, headless_chrome, selenium, ..., timeout/error/nolib) with the issuing rule and the challenged page; no strike, nothing blocked. The post is bound by a nonce (HMAC over day, client IP, rule, page, today or yesterday); anything else is `BOTD-invalid`. Measurement only: a JS challenge is passed by any headless browser, this shows which share of the passes a client-side detector would have caught. Default `off`.

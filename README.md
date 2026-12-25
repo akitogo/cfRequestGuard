@@ -220,7 +220,8 @@ a week, then remove the key.
 `when` (all must match): `path`, `query`, `referer`, `ua` (regex), `uaEquals`,
 `method`, `headerPresent` [any], `headerMissing` [all], `header` {name: regex},
 `headerEquals` {name: value}, `headerNot` {name: regex}, `cookiePresent`,
-`cookieMissing`, `ip` [CIDRs], `ipList` name, `claimsBot` name, `custom` name.
+`cookieMissing`, `ip` [CIDRs], `ipList` name, `claimsBot` name, `custom` name,
+`form` (regex on every submitted form field, see [Injection through forms](#injection-through-forms)).
 
 `unless` (any skips the rule): `trustedBot`, `verifiedBot`, `internalIP`,
 `challengePassed`, `path:<regex>`, `custom:<name>`.
@@ -305,10 +306,41 @@ regex engine, and an exception inside a guard usually means the request passes.
 The atomic group `(?>...)` around the comment token and the possessive
 quantifiers (`{1,8}+`) are there for that reason. `ExploitProbeSpec` covers it.
 
-The guard sees path, query and headers, never a POST body. An injection sent
-through a form is invisible to it unless the tool gives itself away in the user
-agent. The rule keeps scanners out and gets them banned early; it does not
-replace parameterised queries, and it is not a WAF.
+`exploit-probe` looks at path, query and headers. An injection sent through a
+form needs the rule below. Both keep scanners out and get them noticed early;
+neither replaces parameterised queries, and this is not a WAF.
+
+## Injection through forms
+
+`exploit-probe-form` in the example config applies the SQL patterns of
+`exploit-probe`, plus one for statements appended after a semicolon, to every
+submitted form field with the `form` matcher:
+
+```
+SHADOW BLOCK-403-exploit-probe-form | rule=exploit-probe-form | ip=203.0.113.60 | POST /account/login | ua=... | field=password
+```
+
+- **The log names the field, never its content.** Form fields carry passwords
+  and private messages, so the value stays inside the request. A name that does
+  not look like a field name is logged as `field=?`. A custom sink receives the
+  whole snapshot, including `formFields`: do not write that out.
+- **Patterns for `query` work unchanged.** Each field is matched as
+  `name=value` in a light URL encoding: a run of whitespace is one `+`, and
+  `% & + #` are encoded, everything else stays as typed. Patterns made for this
+  matcher alone can be much shorter, e.g. `union\\++select`.
+- **It ships in shadow and with `strike: false`.** People type anything into a
+  search or message box. Read the hits for a few weeks before you delete `mode`,
+  and longer before you let a hit ban an address. If editors post HTML or code,
+  exempt their path (`"unless": [ "path:^/admin/" ]`).
+- **What it covers:** urlencoded and multipart forms, lists and nested fields,
+  the first 8,000 characters per value and 64,000 per request. JSON bodies and
+  the content of uploaded files are not covered.
+- **The form is read only when a rule asks for it**, after the ban check and the
+  rules above it. Put `form` rules low in the chain, so that a client you
+  already refuse never gets its upload parsed.
+
+An older version of the package rejects a config with a `form` key and does not
+load. Update the code first, or both together.
 
 ## Edge feedback: HAProxy and CrowdSec
 
@@ -397,7 +429,7 @@ entries. Add a new signature there before you add the rule.
 
 ## Status
 
-0.3.0. 82 specs green on Lucee 6.2.7 and BoxLang 1.18 (with `bx-compat-cfml`).
+0.3.0 plus the unreleased `form` matcher. 94 specs green on Lucee 6.2.7 and BoxLang 1.18 (with `bx-compat-cfml`).
 Adobe ColdFusion is untested. In production on a two-node Lucee site behind
 HAProxy since October 2026. The 0.x line may still change the config format
 between minor versions.

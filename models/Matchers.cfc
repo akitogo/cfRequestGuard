@@ -20,6 +20,7 @@ component {
 			switch ( lCase( key ) ) {
 				case "path":          fns.append( regexOn( "path", v ) ); break;
 				case "query":         fns.append( regexOn( "query", v ) ); break;
+				case "form":          fns.append( formRegex( v ) ); break;
 				case "referer":       fns.append( regexOn( "referer", v ) ); break;
 				case "ua":            fns.append( regexOn( "ua", v ) ); break;
 				case "uaequals":      fns.append( uaEquals( isArray( v ) ? v : [ v ] ) ); break;   // no list split: UAs contain commas
@@ -72,6 +73,20 @@ component {
 		var p = variables.Pattern.compile( arguments.regex, variables.Pattern.CASE_INSENSITIVE );
 		var f = arguments.field;
 		return function( snap ){ return p.matcher( snap[ f ] ).find(); };
+	}
+
+	/** Any submitted form field, as name=value. Remembers which field it was, never what was in it. */
+	private any function formRegex( required string regex ){
+		var p = variables.Pattern.compile( arguments.regex, variables.Pattern.CASE_INSENSITIVE );
+		return function( snap ){
+			for ( var field in variables.guard.getFormFields( snap ) ) {
+				if ( p.matcher( field.text ).find() ) {
+					snap.matchedField = field.name;
+					return true;
+				}
+			}
+			return false;
+		};
 	}
 
 	private any function uaEquals( required array values ){
@@ -169,11 +184,14 @@ component {
 		var compiled = [];
 		for ( var g in arguments.groups ) arrayAppend( compiled, compileWhen( g ) );
 		return function( snap ){
+			var outer = snap.matchedField ?: "";
 			for ( var fns in compiled ) {
 				var ok = true;
+				snap.matchedField = outer;   // a group that failed later on must not leave its field behind
 				for ( var fn in fns ) { if ( !fn( snap ) ) { ok = false; break; } }
 				if ( ok ) return true;
 			}
+			snap.matchedField = outer;
 			return false;
 		};
 	}

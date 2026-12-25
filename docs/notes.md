@@ -17,6 +17,10 @@ whoever continues the work.
   2026-10-14, enforce mode, CacheBox store, log sink only. The site's own
   rules live in its private config and are not part of this repository.
 
+- Unreleased (2026-12-25): `form` matcher and the `exploit-probe-form` example
+  rule. 94 specs green on Lucee 6.2.7, 6.2.9 and BoxLang 1.18. False positives
+  on real traffic are not known yet, the rule is in shadow for that reason.
+
 ## Not yet verified
 
 - **CrowdSec LAPI sink against a real Local API.** The alert follows the v1

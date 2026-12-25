@@ -44,9 +44,13 @@ component {
 	struct function evaluate( required struct snap ){
 		var shadows = [];
 		for ( var rule in variables.rules ) {
+			arguments.snap.matchedField = "";
 			if ( !matches( rule, arguments.snap ) ) continue;
 
 			var d = resolve( rule, arguments.snap );
+			if ( len( arguments.snap.matchedField ) ) {
+				d.detail = listAppend( d.detail, "field=" & variables.guard.safeFieldName( arguments.snap.matchedField ), " " );
+			}
 
 			if ( rule.action == "allow" ) return { decision: d, shadows: shadows };
 			if ( rule.action == "log" ) { arrayAppend( shadows, d ); continue; }
