@@ -280,6 +280,36 @@ The hits read as `BLOCK-403-honeypot` in the log, the ban that follows as
 `labels` so the first hit is pushed to the edge at once instead of waiting for
 the client's next request.
 
+## Exploit probes
+
+`exploit-probe` in the example config denies vulnerability scans: probe paths
+(`/.env`, `/.git/`, `.php`, `/wp-admin`, phpunit, `/actuator`), SQL injection and
+other payloads in the query string, and attack tools that name themselves in the
+user agent. It ships in shadow and with `strike: 10`, so once enforced the first
+hit bans the address. Before you delete its `mode` key:
+
+- **Replay your own access logs** against the patterns and look at every hit
+  that is not obviously a scanner. A shop that sells SQL books has different
+  search terms than yours.
+- **Remove the `.php` line** if the same application serves PHP paths, and the
+  `/CFIDE/` part if you use the Adobe administrator from outside.
+- **Keep the exemption for search engines.** Attackers plant links with a
+  payload on other sites, and a crawler that follows one must not end up banned.
+- **Do not match a bare `scan` or `scanner`** in the user agent: payment
+  providers and CDNs run legitimate security scanners under such names.
+
+When you extend the patterns, test them against several kilobytes of repeated
+tokens (`/**/`, `%20`, `1+or+`), not only against real requests. A nested
+quantifier over an ambiguous token can hang or overflow the stack in Java's
+regex engine, and an exception inside a guard usually means the request passes.
+The atomic group `(?>...)` around the comment token and the possessive
+quantifiers (`{1,8}+`) are there for that reason. `ExploitProbeSpec` covers it.
+
+The guard sees path, query and headers, never a POST body. An injection sent
+through a form is invisible to it unless the tool gives itself away in the user
+agent. The rule keeps scanners out and gets them banned early; it does not
+replace parameterised queries, and it is not a WAF.
+
 ## Edge feedback: HAProxy and CrowdSec
 
 The guard decides inside the JVM. Two sinks hand its decisions to the edge so a
@@ -367,7 +397,7 @@ entries. Add a new signature there before you add the rule.
 
 ## Status
 
-0.2.3 plus unreleased changes. 75 specs green on Lucee 6.2.7 and BoxLang 1.18 (with `bx-compat-cfml`).
+0.3.0. 82 specs green on Lucee 6.2.7 and BoxLang 1.18 (with `bx-compat-cfml`).
 Adobe ColdFusion is untested. In production on a two-node Lucee site behind
 HAProxy since October 2026. The 0.x line may still change the config format
 between minor versions.
@@ -485,7 +515,8 @@ Things learned while verifying, now baked into the code:
 ## Signatures
 
 The example config ships the generic rules: verified crawlers, forged bot
-claims, cloud ranges without cookies, the Sec-Fetch checks and the rate limit.
+claims, exploit probes, cloud ranges without cookies, the Sec-Fetch checks and
+the rate limit.
 The header and path signatures of specific scraper families are deliberately
 not published, because their value drops as soon as they are public. A curated
 set, maintained from production logs, is available on request for sites that

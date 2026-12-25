@@ -69,6 +69,21 @@
         { "name": "devtools", "action": "ignore",
           "when": { "path": "com\\.chrome\\.devtools\\.json|\\.css\\.map" } },
 
+        { "name": "exploit-probe", "action": "deny", "strike": 10, "mode": "shadow", "unless": [ "trustedBot", "internalIP", "ipList:googleCrawler" ],
+          "note": "vulnerability scans: paths, SQL injection and tools that no visitor of a CFML site produces. Remove the .php line if this application serves PHP. Replay your own access logs before removing mode: strike 10 bans on the first hit. Only path, query and headers are inspected, never a POST body, so this does not replace parameterised queries or a WAF. See README, Exploit probes",
+          "when": { "any": [
+              { "path": "/\\.(env|git/|svn/|aws/|ssh/|docker/|kube/|vscode/|npmrc|pypirc|netrc|htpasswd|dev\\.vars)|\\.(sql|env|pem|bak)(\\.(gz|zip|bz2))?$" },
+              { "path": "\\.php[0-9]?(/|$)|/wp-(admin|includes)(/|$)|/wp-config\\." },
+              { "path": "/(phpunit|phpmyadmin|cgi-bin|boaform|HNAP1|_ignition|geoserver)(/|$)|^/actuator(/|$)|/manager/html|/CFIDE/(administrator|adminapi|componentutils)" },
+              { "query": "(\\$|%24)(\\{|%7b)jndi|etc(/|%2f)passwd|(\\.\\.(/|%2f)){2}|(<|%3c)script|/bin/(ba)?sh" },
+              { "query": "information_schema|xp_cmdshell|(sleep|benchmark)(\\(|%28)[0-9]|(extractvalue|updatexml)(\\(|%28)|waitfor(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+delay" },
+              { "query": "union(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+(all(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+)?select(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+(null|[0-9(]|%27|%28|[^&]{0,300}(,|%2c|from(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/))))" },
+              { "query": "[0-9](\\)|%29){0,5}(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+(or|and)(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+(\\(|%28){0,5}(?<n>[0-9]{1,8}+)(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){0,8}+(=|%3d)(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){0,8}+(\\(|%28){0,5}\\k<n>(?![0-9])" },
+              { "query": "('|%27|%2527|\"|%22)(\\)|%29){0,5}(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){0,8}+(or|and|\\|\\||%7c%7c|%26%26)(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+(not(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+)?((\\(|%28)|('|%27|%2527|\"|%22)){0,5}[a-z0-9_]{1,20}(('|%27|%2527|\"|%22)|(\\)|%29)){0,5}(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){0,8}+(=|%3d|<|>|%3c|%3e|like(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+('|%27|%2527|\"|%22))" },
+              { "query": "(('|%27|%2527|\"|%22)|[0-9]|(\\)|%29))(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+order(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+by(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){1,8}+[0-9]{1,3}(\\+|%20|%09|%0a|(?>/\\*[^&]{0,60}?\\*/)){0,8}+(--|%23)" },
+              { "ua": "sqlmap|sqlninja|havij|nikto|nuclei|acunetix|netsparker|wpscan|joomscan|dirbuster|gobuster|feroxbuster|wfuzz|\\bffuf\\b|commix|xsstrike" }
+          ] } },
+
         { "name": "unwanted-bots", "action": "deny", "mode": "shadow",
           "note": "crawlers that bring nothing to a given site; the usual SEO examples, extend from your own logs, remove mode to enforce",
           "when": { "ua": "AhrefsBot|SemrushBot|MJ12bot" } },

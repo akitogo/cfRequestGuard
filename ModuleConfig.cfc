@@ -16,7 +16,7 @@ component {
 	this.author        = "akitogo";
 	this.webURL        = "https://github.com/akitogo/cfRequestGuard";
 	this.description   = "Bot, scraper and abuse defence";
-	this.version       = "0.1.0";
+	this.version       = "0.3.0";
 	this.cfmapping     = "cfRequestGuard";
 	this.modelNamespace = "cfRequestGuard";
 	this.autoMapModels = false;

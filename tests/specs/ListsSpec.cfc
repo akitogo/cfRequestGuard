@@ -5,7 +5,11 @@ component extends="testbox.system.BaseSpec" {
 			var cidr = new cfRequestGuard.models.Cidr();
 
 			it( "loads a cidr-lines seed synchronously, stamped with the file date", function(){
-				var lists = new cfRequestGuard.models.Lists( { cloud: { seed: expandPath( "/tests/fixtures/cloud.txt" ), format: "cidr-lines" } }, cidr, "requestguard-test" );
+				// a fresh copy: in a checkout older than maxAgeDays the fixture's own date makes the list stale
+				var seed  = getTempDirectory() & "requestguard-seed-" & createUUID() & ".txt";
+				fileWrite( seed, fileRead( expandPath( "/tests/fixtures/cloud.txt" ) ) );
+				var lists = new cfRequestGuard.models.Lists( { cloud: { seed: seed, format: "cidr-lines" } }, cidr, "requestguard-test" );
+				fileDelete( seed );
 				expect( lists.contains( "cloud", "20.50.1.1" ) ).toBeTrue();
 				expect( lists.contains( "cloud", "8.8.8.8" ) ).toBeFalse();
 				expect( lists.info( "cloud" ).source ).toBe( "seed" );
