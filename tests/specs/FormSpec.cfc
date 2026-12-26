@@ -29,6 +29,14 @@ component extends="testbox.system.BaseSpec" {
 		};
 	}
 
+	private struct function postBody( required string body ){
+		var s = post( {} );
+		structDelete( s, "form" );
+		s.headers[ "content-type" ] = "application/json";
+		s.body = arguments.body;
+		return s;
+	}
+
 	/** Every value that did not get the expected verdict; empty = all as expected. */
 	private array function unexpected( required array values, required string expected ){
 		var out = [];
@@ -42,9 +50,9 @@ component extends="testbox.system.BaseSpec" {
 		var attrs = { url: "http://#cgi.server_name#:#cgi.server_port#/tests/http/form.cfm#arguments.args.query ?: ''#", method: "post", result: "local.res", timeout: 20 };
 		if ( arguments.args.multipart ?: false ) attrs.multipart = true;
 		cfhttp( attributeCollection = attrs ) {
-			if ( structKeyExists( arguments.args, "json" ) ) {
-				cfhttpparam( type = "header", name = "Content-Type", value = "application/json" );
-				cfhttpparam( type = "body", value = arguments.args.json );
+			if ( structKeyExists( arguments.args, "raw" ) ) {
+				cfhttpparam( type = "header", name = "Content-Type", value = arguments.args.type ?: "application/json" );
+				cfhttpparam( type = "body", value = arguments.args.raw );
 			} else {
 				for ( var f in arguments.args.fields ) cfhttpparam( type = "formfield", name = f[ 1 ], value = f[ 2 ] );
 			}
@@ -136,6 +144,56 @@ component extends="testbox.system.BaseSpec" {
 			} );
 		} );
 
+		describe( "form matcher, JSON bodies", function(){
+			it( "finds injections in top-level, nested and listed values, and names the field", function(){
+				var sink = new support.CaptureSink();
+				var g = guardWith( [ enforced ], sink );
+				var found = {
+					'{"password":"s3cret'' or ''1''=''1"}': "password", '{"q":"x\u0027 or \u00271\u0027=\u00271"}': "q",
+					'{"filter":{"name":"1 union select null"}}': "filter.name", '{"ids":[1,2,"3 and 1=1"]}': "ids",
+					'{"requests":[{"body":{"requests":[{"path":"1'' order by 5--"}]}}]}': "requests.body.requests.path",
+					'[{"id":"1; drop table users"}]': "body.id", '"1 union select null"': "body", ' #chr( 10 )# {"a":null,"b":true,"c":"sleep(5)"} ': "c",
+					'{"1 union select null":1}': "?"
+				};
+				for ( var body in found ) {
+					expect( g.inspect( postBody( body ) ).action ).toBe( "deny" );
+					var all = sink.all();
+					expect( all[ arrayLen( all ) ].detail ).toBeWithCase( "field=" & found[ body ] );
+				}
+				expect( serializeJSON( sink.all() ) ).notToInclude( "s3cret" );
+			} );
+			it( "leaves ordinary JSON, broken JSON and other bodies alone", function(){
+				var hits = [];
+				for ( var body in [ "", " ", "{}", "[]", "null", "12", '{"q":"rock ''n'' roll","n":[1,2.5,true,null],"o":{}}', '{"q":"1 union select null"', "1 union select null",
+					"<x>1 union select null</x>", '{"query":"{ user(id: 1) { name orders { total } } }"}' ] ) {
+					if ( guard.inspect( postBody( body ) ).action != "allow" ) arrayAppend( hits, body );
+				}
+				expect( hits ).toBe( [] );
+			} );
+			it( "looks at form and body when both are there", function(){
+				var s = post( { "a": "1 union select null" } );
+				s.body = '{"b":"fine"}';
+				expect( guard.inspect( s ).action ).toBe( "deny" );
+				s = post( { "a": "fine" } );
+				s.body = '{"b":"1 union select null"}';
+				expect( guard.inspect( s ).action ).toBe( "deny" );
+			} );
+			it( "survives hostile bodies in reasonable time", function(){
+				var slow = [];
+				var bodies = {
+					"deep list": repeatString( "[", 400000 ), "closed deep list": repeatString( "[", 20000 ) & repeatString( "]", 20000 ), "deep object": repeatString( '{"a":', 20000 ) & "1" & repeatString( "}", 20000 ),
+					"empty lists": "[" & repeatString( "[],", 300000 ) & "[]]", "nulls": "[" & repeatString( "null,", 190000 ) & "1]", "numbers": "[" & repeatString( "1,", 450000 ) & "1]", "many keys": "[" & repeatString( '{"a":"1 or "},', 60000 ) & "1]", "long value": '{"a":"' & repeatString( "1 or ", 190000 ) & '"}',
+					"too long": '{"a":"' & repeatString( "x", 1000000 ) & '","b":"1 union select null"}'
+				};
+				for ( var name in bodies ) {
+					var started = getTickCount();
+					var action  = guard.inspect( postBody( bodies[ name ] ) ).action;
+					if ( action != ( name == "too long" ? action : "allow" ) || getTickCount() - started > 3000 ) arrayAppend( slow, "#name#: #action# #getTickCount() - started#ms" );
+				}
+				expect( slow ).toBe( [] );
+			} );
+		} );
+
 		describe( "form matcher over HTTP", function(){
 			it( "sees urlencoded, multipart and list fields, and leaves them to the application", function(){
 				var evil = "1 union  select null";
@@ -147,11 +205,32 @@ component extends="testbox.system.BaseSpec" {
 				expect( send( { fields: [ [ "ids[]", "1" ], [ "ids[]", evil ] ] } ).detail ).toMatch( "^field=ids(\[\])?$" );   // Lucee drops the brackets
 				expect( send( { fields: [ [ "comment", "a friendly note" ] ] } ).detail ).toBe( "" );
 			} );
-			it( "does not parse the form of a request that an earlier rule stopped, nor a JSON body", function(){
+			it( "does not parse the form or body of a request that an earlier rule stopped", function(){
 				var early = send( { fields: [ [ "comment", "1 union select null" ] ], query: "?early" } );
 				expect( early.action ).toBe( "deny" );
 				expect( early.parsed ).toBeFalse();
-				expect( send( { json: '{"comment":"1 union select null"}' } ).detail ).toBe( "" );
+				early = send( { raw: '{"comment":"1 union select null"}', query: "?early" } );
+				expect( early.action ).toBe( "deny" );
+				expect( early.parsed ).toBeFalse();
+			} );
+			it( "sees a JSON body whatever its content type, and leaves it to the application", function(){
+				var raw = '{"note":"Gr' & chr( 252 ) & 'n","comment":"1 union select null"}';
+				for ( var type in [ "application/json", "application/json; charset=utf-8", "application/vnd.api+json", "text/plain", "application/octet-stream" ] ) {
+					var r = send( { raw: raw, type: type } );
+					expect( r.action ).toBe( "allow" );
+					expect( r.detail ).toBe( "field=comment", type );
+					expect( r.body ).toBe( raw, type );
+				}
+				expect( send( { raw: '{"comment":"a friendly note"}' } ).detail ).toBe( "" );
+			} );
+			it( "agrees with the engine on what a mislabelled body contains", function(){
+				// the point is that nothing the application can read stays unseen: urlencoded and multipart labels on a JSON body
+				for ( var type in [ "application/x-www-form-urlencoded", "multipart/form-data; boundary=x" ] ) {
+					var r = send( { raw: '{"comment":"1 union select null"}', type: type } );
+					if ( isJSON( r.body ) ) expect( r.detail ).toBe( "field=comment", type );
+				}
+				var plain = send( { raw: "comment=1 union select null", type: "text/plain" } );
+				if ( len( plain.comment ) ) expect( plain.detail ).toBe( "field=comment" );
 			} );
 		} );
 	}

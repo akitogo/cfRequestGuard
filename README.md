@@ -221,7 +221,7 @@ a week, then remove the key.
 `method`, `headerPresent` [any], `headerMissing` [all], `header` {name: regex},
 `headerEquals` {name: value}, `headerNot` {name: regex}, `cookiePresent`,
 `cookieMissing`, `ip` [CIDRs], `ipList` name, `claimsBot` name, `custom` name,
-`form` (regex on every submitted form field, see [Injection through forms](#injection-through-forms)).
+`form` (regex on every submitted form field and JSON value, see [Injection through forms](#injection-through-forms)).
 
 `unless` (any skips the rule): `trustedBot`, `verifiedBot`, `internalIP`,
 `challengePassed`, `path:<regex>`, `custom:<name>`.
@@ -321,7 +321,7 @@ neither replaces parameterised queries, and this is not a WAF.
 
 `exploit-probe-form` in the example config applies the SQL patterns of
 `exploit-probe`, plus one for statements appended after a semicolon, to every
-submitted form field with the `form` matcher:
+submitted form field and every value of a JSON body with the `form` matcher:
 
 ```
 SHADOW BLOCK-403-exploit-probe-form | rule=exploit-probe-form | ip=203.0.113.60 | POST /account/login | ua=... | field=password
@@ -339,10 +339,16 @@ SHADOW BLOCK-403-exploit-probe-form | rule=exploit-probe-form | ip=203.0.113.60 
   search or message box. Read the hits for a few weeks before you delete `mode`,
   and longer before you let a hit ban an address. If editors post HTML or code,
   exempt their path (`"unless": [ "path:^/admin/" ]`).
-- **What it covers:** urlencoded and multipart forms, lists and nested fields,
-  the first 8,000 characters per value and 64,000 per request. JSON bodies and
-  the content of uploaded files are not covered.
-- **The form is read only when a rule asks for it**, after the ban check and the
+- **JSON bodies count as forms**, whatever content type they claim: ColdBox, for
+  one, copies the keys of any JSON body into the same collection as form fields
+  (`jsonPayloadToRC`). Nested keys are named with dots (`field=filter.name`), a
+  list or plain value at the top level is called `body`.
+- **What it covers:** urlencoded, multipart and JSON, lists and nested fields,
+  the first 8,000 characters per value, and 64,000 characters or 500 fields per
+  request. A JSON body of more than 1,000,000 characters and the content of
+  uploaded files are not looked at, so limit the size of a request in your web
+  server.
+- **Form and body are read only when a rule asks for them**, after the ban check and the
   rules above it. Put `form` rules low in the chain, so that a client you
   already refuse never gets its upload parsed.
 
@@ -436,7 +442,7 @@ entries. Add a new signature there before you add the rule.
 
 ## Status
 
-0.3.0 plus the unreleased `form` matcher. 95 specs green on Lucee 6.2.7 and BoxLang 1.18 (with `bx-compat-cfml`).
+0.3.0 plus the unreleased `form` matcher. 101 specs green on Lucee 6.2.9 and BoxLang 1.18 (with `bx-compat-cfml`).
 Adobe ColdFusion is untested. In production on a two-node Lucee site behind
 HAProxy since October 2026. The 0.x line may still change the config format
 between minor versions.

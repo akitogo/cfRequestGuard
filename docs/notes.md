@@ -17,8 +17,8 @@ whoever continues the work.
   2026-10-14, enforce mode, CacheBox store, log sink only. The site's own
   rules live in its private config and are not part of this repository.
 
-- Unreleased (2026-12-25): `form` matcher and the `exploit-probe-form` example
-  rule. 95 specs green on Lucee 6.2.7, 6.2.9 and BoxLang 1.18. False positives
+- Unreleased (2026-12-26): `form` matcher, JSON bodies included, and the
+  `exploit-probe-form` example rule. 101 specs green on Lucee 6.2.9 and BoxLang 1.18. False positives
   on real traffic are not known yet, the rule is in shadow for that reason.
 
 ## Not yet verified
@@ -87,6 +87,10 @@ whoever continues the work.
 - BoxLang `isJSON` rejects duplicate keys, date masks are java.time
   (`mm` is minutes), class identity is by resolved path, scopes must not be
   shadowed. Verify with `boxlang check` and a throwaway BoxLang server.
+- `getHttpRequestData().content` can be read before or after the form scope on
+  both engines and stays readable for the application. Lucee returns the raw
+  body for a urlencoded post too, BoxLang an empty string; Lucee parses
+  `text/plain` as a form, BoxLang does not.
 - `encodeForJavaScript` is ESAPI and missing on some installs; the challenge
   page escapes with its own `jsStr()`.
 - rDNS: never resolve on the request thread without the fence

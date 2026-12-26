@@ -72,14 +72,18 @@ component {
 	}
 
 	/**
-	 * The submitted form fields for the `form` matcher, read on first use: a request
-	 * that an earlier rule or a ban already stopped never has its body parsed.
-	 * The values stay in the snapshot, no decision and no built-in sink carries them.
-	 * A snapshot built by hand may bring its own `form` struct.
+	 * The submitted form fields for the `form` matcher, those of a JSON body included, read
+	 * on first use: a request that an earlier rule or a ban already stopped never has its
+	 * body parsed. The values stay in the snapshot, no decision and no built-in sink carries
+	 * them. A snapshot built by hand may bring its own `form` struct and raw `body`.
 	 */
 	array function getFormFields( required struct snap ){
 		if ( !structKeyExists( arguments.snap, "formFields" ) ) {
-			arguments.snap.formFields = variables.formFields.collect( structKeyExists( arguments.snap, "form" ) ? arguments.snap.form : submittedForm( arguments.snap ) );
+			var byHand = structKeyExists( arguments.snap, "form" ) || structKeyExists( arguments.snap, "body" );
+			arguments.snap.formFields = variables.formFields.collect(
+				byHand ? ( arguments.snap.form ?: {} ) : submittedForm( arguments.snap ),
+				byHand ? ( arguments.snap.body ?: "" ) : submittedBody( arguments.snap )
+			);
 		}
 		return arguments.snap.formFields;
 	}
@@ -89,20 +93,32 @@ component {
 	}
 
 	private struct function submittedForm( required struct snap ){
-		if ( listFindNoCase( "GET,HEAD,OPTIONS", arguments.snap.method ) ) return {};
-		var type = arguments.snap.headers[ "content-type" ] ?: "";
-		if ( !reFindNoCase( "^\s*(application/x-www-form-urlencoded|multipart/form-data)", type ) ) return {};
+		if ( !hasBody( arguments.snap ) ) return {};
 		try {
-			return form;
+			return form;   // whatever the engine takes for a form: Lucee parses text/plain as well
 		} catch ( any e ) {
 			return {};   // a body the engine cannot parse: the application will say so
 		}
 	}
 
-	private string function requestBody(){
+	/** The raw body if it may be JSON. Its length is checked first: an upload is not copied into memory. */
+	private string function submittedBody( required struct snap ){
+		var max = variables.formFields.maxBody();
+		if ( !hasBody( arguments.snap ) || val( arguments.snap.headers[ "content-length" ] ?: 0 ) > max ) return "";
+		return requestBody( max );
+	}
+
+	/** A GET may carry a body too, and frameworks read it. */
+	private boolean function hasBody( required struct snap ){
+		return !listFindNoCase( "GET,HEAD,OPTIONS", arguments.snap.method )
+			|| val( arguments.snap.headers[ "content-length" ] ?: 0 ) > 0
+			|| structKeyExists( arguments.snap.headers, "transfer-encoding" );
+	}
+
+	private string function requestBody( numeric max = 4000 ){
 		try {
 			var c = getHttpRequestData().content;
-			return left( isBinary( c ) ? toString( c ) : toString( c ?: "" ), 4000 );
+			return left( isBinary( c ) ? toString( c ) : toString( c ?: "" ), arguments.max );
 		} catch ( any e ) {
 			return "";
 		}
